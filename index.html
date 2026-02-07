@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>2048 Touch Edition</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #faf8ef;
+            font-family: 'Clear Sans', Arial, sans-serif;
+            touch-action: none;
+        }
+        .header {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 10px;
+        }
+        .stat-box {
+            background: #bbada0;
+            padding: 10px 20px;
+            border-radius: 5px;
+            color: white;
+            text-align: center;
+        }
+        .label { font-size: 12px; text-transform: uppercase; }
+        .value { font-size: 20px; font-weight: bold; }
+        canvas {
+            background-color: #bbada0;
+            border-radius: 6px;
+            max-width: 90vw;
+            max-height: 90vw;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="stat-box">
+            <div class="label">Score</div>
+            <div id="scoreVal" class="value">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="label">Time</div>
+            <div id="timerVal" class="value">0s</div>
+        </div>
+    </div>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('scoreVal');
+        const timerElement = document.getElementById('timerVal');
+        
+        const size = 4;
+        const width = canvas.width / size;
+        let grid = [];
+        let score = 0;
+        let seconds = 0;
+        let gameActive = true;
+
+        setInterval(() => {
+            if(gameActive) {
+                seconds++;
+                timerElement.innerText = seconds + "s";
+            }
+        }, 1000);
+
+        function init() {
+            grid = Array(size).fill().map(() => Array(size).fill(0));
+            addTile(); addTile();
+            draw();
+        }
+
+        function addTile() {
+            let options = [];
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    if (grid[r][c] === 0) options.push({r, c});
+                }
+            }
+            if (options.length > 0) {
+                let spot = options[Math.floor(Math.random() * options.length)];
+                grid[spot.r][spot.c] = Math.random() > 0.1 ? 2 : 4;
+            }
+        }
+
+        function getColor(val) {
+            const colors = {0: '#cdc1b4', 2: '#eee4da', 4: '#ede0c8', 8: '#f2b179', 16: '#f59563', 32: '#f67c5f', 64: '#f65e3b', 128: '#edcf72', 256: '#edcc61', 512: '#edc850', 1024: '#edc53f', 2048: '#edc22e'};
+            return colors[val] || '#3c3a32';
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    let val = grid[r][c];
+                    ctx.fillStyle = getColor(val);
+                    ctx.roundRect(c * width + 5, r * width + 5, width - 10, width - 10, 5);
+                    ctx.fill();
+                    if (val !== 0) {
+                        ctx.fillStyle = val <= 4 ? '#776e65' : 'white';
+                        ctx.font = 'bold 30px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(val, c * width + width/2, r * width + width/2);
+                    }
+                }
+            }
+            scoreElement.innerText = score;
+        }
+
+        // --- Movement Logic ---
+        function slide(row) {
+            let arr = row.filter(val => val);
+            while (arr.length < size) arr.push(0);
+            return arr;
+        }
+
+        function combine(row) {
+            for (let i = 0; i < size - 1; i++) {
+                if (row[i] !== 0 && row[i] === row[i + 1]) {
+                    row[i] *= 2;
+                    score += row[i];
+                    row[i + 1] = 0;
+                }
+            }
+            return row;
+        }
+
+        function move(dir) {
+            let oldGrid = JSON.stringify(grid);
+            if (dir === 'left') {
+                for(let i=0; i<size; i++) grid[i] = slide(combine(slide(grid[i])));
+            } else if (dir === 'right') {
+                for(let i=0; i<size; i++) grid[i] = slide(combine(slide(grid[i].reverse()))).reverse();
+            } else if (dir === 'up') {
+                rotate(); rotate(); rotate();
+                for(let i=0; i<size; i++) grid[i] = slide(combine(slide(grid[i])));
+                rotate();
+            } else if (dir === 'down') {
+                rotate();
+                for(let i=0; i<size; i++) grid[i] = slide(combine(slide(grid[i])));
+                rotate(); rotate(); rotate();
+            }
+            if (oldGrid !== JSON.stringify(grid)) {
+                addTile();
+                draw();
+            }
+        }
+
+        function rotate() {
+            grid = grid[0].map((_, colIndex) => grid.map(row => row[colIndex]).reverse());
+        }
+
+        // --- Controls ---
+        window.addEventListener('keydown', (e) => {
+            if(e.key === 'ArrowLeft') move('left');
+            if(e.key === 'ArrowRight') move('right');
+            if(e.key === 'ArrowUp') move('up');
+            if(e.key === 'ArrowDown') move('down');
+        });
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        canvas.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, false);
+
+        canvas.addEventListener('touchend', e => {
+            let dx = e.changedTouches[0].clientX - touchStartX;
+            let dy = e.changedTouches[0].clientY - touchStartY;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (Math.abs(dx) > 30) move(dx > 0 ? 'right' : 'left');
+            } else {
+                if (Math.abs(dy) > 30) move(dy > 0 ? 'down' : 'up');
+            }
+        }, false);
+
+        // Polyfill for roundRect
+        if (!CanvasRenderingContext2D.prototype.roundRect) {
+            CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+                if (w < 2 * r) r = w / 2;
+                if (h < 2 * r) r = h / 2;
+                this.beginPath();
+                this.moveTo(x + r, y);
+                this.arcTo(x + w, y, x + w, y + h, r);
+                this.arcTo(x + w, y + h, x, y + h, r);
+                this.arcTo(x, y + h, x, y, r);
+                this.arcTo(x, y, x + w, y, r);
+                this.closePath();
+                return this;
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
